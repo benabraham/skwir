@@ -40,7 +40,9 @@ pub fn not_yet() -> skwir_core::words::Words {
 pub enum Shown {
     /// `ShowFolders`: each folder opened.
     Folders,
-    /// `ShowItems`: the folder of each item opened, its items selected.
+    /// `ShowItems`: the folder of each item opened, its items selected;
+    /// an ordinary folder named opens as itself. Reads the filesystem:
+    /// call on a worker.
     Items,
     /// `ShowItemProperties`: as [`Shown::Items`], Properties shown.
     Properties,
@@ -111,7 +113,8 @@ fn package(path: &Path) -> bool {
 /// else is passed over (an address on a server is the remote plugin's
 /// to open, ADR-077). The desktop's token brings the window of the last
 /// forward. A folder named twice is one launch, an item twice once.
-/// [`Shown::Opened`] reads each path's type: call it on a worker.
+/// [`Shown::Opened`] and [`Shown::Items`] read each path's type: call
+/// them on a worker.
 #[must_use]
 pub fn openings(shown: Shown, uris: &[String], token: Option<String>) -> Vec<Opening> {
     let paths = uris.iter().filter_map(|uri| local(uri));
@@ -120,7 +123,11 @@ pub fn openings(shown: Shown, uris: &[String], token: Option<String>) -> Vec<Ope
     // Told apart once named: two spellings of one entry are one.
     let mut seen: HashSet<(PathBuf, Option<OsString>)> = HashSet::new();
     for path in paths {
+        // A folder named to ShowItems opens as itself, as a click on a
+        // folder's link means; a macOS package is still revealed.
+        let opens_itself = shown == Shown::Items && path.is_dir() && !package(&path);
         let (folder, name) = match (shown, path.parent(), path.file_name()) {
+            _ if opens_itself => (path, None),
             (Shown::Opened, _, _) => {
                 let (folder, name) = named(path.as_os_str(), Path::new(""));
                 (PathBuf::from(folder), name)
@@ -678,6 +685,33 @@ mod tests {
             ]
         );
         assert!(openings(Shown::Items, &["sftp://host/x".into()], None).is_empty());
+    }
+
+    /// A folder named to `ShowItems` opens as itself, nothing selected,
+    /// beside the files named with it, which are revealed in theirs.
+    #[test]
+    fn shown_items_open_a_folder_named_as_itself() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("A traveller's notes");
+        std::fs::create_dir(&folder).unwrap();
+        let file = folder.join("tröisième.md");
+        std::fs::write(&file, "").unwrap();
+        let uris = [&folder, &file].map(|p| p.to_str().unwrap().to_owned());
+        let shown = |uris: &[String]| -> Vec<_> {
+            openings(Shown::Items, uris, None)
+                .into_iter()
+                .map(|o| (o.location, o.select))
+                .collect()
+        };
+        let at = Some(folder.clone().into_os_string());
+        assert_eq!(shown(&uris), [(at.clone(), vec!["tröisième.md".into()])]);
+        assert_eq!(shown(&uris[..1]), [(at, vec![])]);
+        let props = openings(Shown::Properties, &uris[..1], None);
+        assert_eq!(
+            props[0].location.as_deref(),
+            Some(root.path().as_os_str()),
+            "Properties still selects the folder in its parent"
+        );
     }
 
     /// The macOS URL handler must not turn a file into a folder location.

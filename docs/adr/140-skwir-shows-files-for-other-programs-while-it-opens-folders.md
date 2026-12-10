@@ -15,6 +15,14 @@ Linux's bus service apart from macOS's opt-in file viewer. Amended
 2026-11-29 after review: a path is spelled as the disk keeps it, its
 folders included, and what was escaped is read as before (decision 7).
 
+Amended 2026-12-10: a folder named to `ShowItems` opens as itself, not
+its parent with it selected (decision 3). Programs call `ShowItems` for
+any link to a local path, a folder's too (Claude Code's terminal links,
+for one), and whoever clicks a folder's link means to go into it. A
+macOS package is still revealed in its parent, and `ShowItemProperties`
+still selects what it names. Checked:
+`shown_items_open_a_folder_named_as_itself`.
+
 ## Context
 
 - **"Show in folder" is a D-Bus call, not a folder opened.** Firefox's
@@ -78,7 +86,8 @@ folders included, and what was escaped is read as before (decision 7).
 3. **What another program asks is a launch.** `ShowFolders`: each folder
    a launch. `ShowItems`: the items grouped by the folder holding them,
    in the order first named, each folder a launch that selects its items
-   once listed (`Opening::select`, `Pane::reveal_names`);
+   once listed (an ordinary folder named opens as itself, amended
+   2026-12-10) (`Opening::select`, `Pane::reveal_names`);
    `ShowItemProperties`: the same, Properties shown. Each opens as a
    launch does
    (`ui.launch_opens`: a window, or a tab of the window in use; with no
