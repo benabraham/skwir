@@ -126,7 +126,8 @@ a guess the newest answer ends).
 
    An accent the system names (the first column of point 3) replaces the
    scheme's, and then the selection is derived from it; a Windows
-   contrast theme keeps its own. Every other token is derived in
+   contrast theme keeps its own, and so does a scheme GTK or Qt names
+   while Colors from chooses that toolkit by name (amended 2026-12-10). Every other token is derived in
    `theme.rs` from these (`hover`, `code_bg`, `band`, `drop_target`,
    `chart`, a map's graticule and track…). Skwir's own palettes become
    the same derivation over Skwir's base colors, so the desktop's colors
@@ -893,3 +894,14 @@ a guess the newest answer ends).
     forth for a frame or more. It is the platform's alone now
     (`desktop_style::appearance` takes the application and reads it), and
     clippy refuses `gpui::Window::appearance` (`clippy.toml`).
+- 2026-12-10, **a toolkit chosen by name keeps its accent.** With Colors
+  from on GTK, a user's `gtk.css` (a Stylix or Nord sheet on niri) said
+  its accent and selection, and the portal's accent replaced both: on a
+  desktop where no accent is set, the portal answers GNOME's stock blue,
+  so the sheet's colors never showed and the selection was derived from
+  the blue. Choosing GTK or Qt by name is choosing that theme as it is,
+  so its scheme now keeps its accent and selection (point 4). Automatic
+  still wears the system's accent over the scheme it chose, and a
+  toolkit that names no scheme still wears the system's accent over
+  Skwir's colors.
+  - **Checked:** `a_toolkit_chosen_by_name_keeps_its_own_accent`.

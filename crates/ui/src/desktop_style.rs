@@ -168,7 +168,9 @@ pub fn revision() -> u64 {
 /// system names (the portal's) replaces a scheme's, whose selection is
 /// then derived from it, unless it is the scheme's own said again
 /// (Plasma's portal); a look without a scheme wears the system's accent,
-/// else the scheme's (ADR-071, point 4). A palette keeps its own accent.
+/// else the scheme's (ADR-071, point 4). A palette keeps its own accent,
+/// and so does a scheme GTK or Qt names when chosen by name: its accent
+/// and selection are worn as the toolkit's theme has them.
 pub fn colors(settings: &Settings) -> Desktop {
     colors_of(ColorSource::chosen(settings), said().as_ref())
 }
@@ -210,11 +212,16 @@ pub fn colors_of(source: ColorSource, said: Option<&DesktopStyle>) -> Desktop {
             .map(|c| c.schemes)
             .unwrap_or_default(),
     };
+    // A toolkit chosen by name (GTK's, Qt's) is worn as it is, its accent
+    // and selection with it: the system's accent replaces only the
+    // scheme Automatic chose.
+    let named = matches!(source, ColorSource::Gtk | ColorSource::Qt);
+    let system_accent = said.accent.filter(|_| !named);
     let scheme = |scheme: Option<&Scheme>| {
         let scheme = scheme?;
         let mut base = base(scheme);
         let its_own = scheme.accent.map(eight_bit);
-        if let Some(accent) = said.accent.filter(|a| Some(eight_bit(*a)) != its_own) {
+        if let Some(accent) = system_accent.filter(|a| Some(eight_bit(*a)) != its_own) {
             base.accent = hsla(accent);
             base.accent_ink = None;
             base.selection = None;
@@ -225,11 +232,16 @@ pub fn colors_of(source: ColorSource, said: Option<&DesktopStyle>) -> Desktop {
         light: scheme(chosen.light.as_ref()),
         dark: scheme(chosen.dark.as_ref()),
     };
-    let accent = said.accent.or_else(|| {
+    let schemes_accent = || {
         [&chosen.light, &chosen.dark]
             .into_iter()
             .find_map(|scheme| scheme.as_ref()?.accent)
-    });
+    };
+    let accent = if named {
+        schemes_accent().or(said.accent)
+    } else {
+        said.accent.or_else(schemes_accent)
+    };
     Desktop {
         accent: accent.map(hsla),
         contrast,
@@ -902,6 +914,45 @@ mod tests {
         assert_eq!(replaced.bg, hsla(breeze().bg), "the rest the scheme's");
         let theme = Theme::of(false, desktop);
         assert_ne!(theme.selection_bg, hsla(breeze().selection.unwrap().0));
+    }
+
+    /// A toolkit chosen by name keeps its theme's accent and selection
+    /// over the system's (a GTK sheet's own accent, the portal naming
+    /// another); a toolkit that names no scheme still wears the system's.
+    #[test]
+    fn a_toolkit_chosen_by_name_keeps_its_own_accent() {
+        use skwir_platform::desktop_style::{Colors, Schemes};
+        let sheet = Scheme {
+            accent: Some(channels(0x88c0d0)),
+            ..breeze()
+        };
+        let system = [0.9, 0.3, 0.1];
+        let style = DesktopStyle {
+            accent: Some(system),
+            gtk_colors: Some(Colors {
+                from: Some(Read::gtk("GTK")),
+                schemes: Schemes {
+                    light: Some(sheet.clone()),
+                    dark: None,
+                },
+            }),
+            qt_colors: None,
+            ..with_scheme(Some(breeze()), None)
+        };
+        for source in [ColorSource::Gtk, ColorSource::Qt] {
+            let desktop = colors_of(source, Some(&style));
+            if let Some(kept) = desktop.schemes.light {
+                assert_eq!(kept.accent, hsla(channels(0x88c0d0)), "{source:?}");
+                assert!(kept.selection.is_some(), "{source:?}: its own selection");
+                assert_eq!(desktop.accent, Some(hsla(channels(0x88c0d0))));
+            } else {
+                assert_eq!(desktop.accent, Some(hsla(system)), "{source:?}: none named");
+            }
+        }
+        // Automatic still wears the system's accent over its scheme's.
+        let automatic = colors_of(ColorSource::Automatic, Some(&style));
+        assert_eq!(automatic.schemes.light.unwrap().accent, hsla(system));
+        assert_eq!(automatic.accent, Some(hsla(system)));
     }
 
     /// Where a scheme's selection is its accent (Breeze's), the ink it
